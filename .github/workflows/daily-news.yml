@@ -1,0 +1,65 @@
+name: Daily AI News Collection
+
+on:
+  schedule:
+    # 每日 8:00 (UTC+8) 执行
+    - cron: '0 0 * * *'
+  workflow_dispatch: # 允许手动触发
+
+jobs:
+  collect-and-publish:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Puppeteer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y chromium-browser
+
+      - name: Collect news
+        run: npm run collect
+        env:
+          PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: true
+
+      - name: Generate cards
+        run: npm run generate-cards
+
+      - name: Render cards to images
+        run: npm run render-cards
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium-browser
+
+      - name: Commit and push data
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/ public/cards/
+          git commit -m "chore: daily news $(date +%Y-%m-%d)" || echo "No changes to commit"
+          git push
+
+      - name: Upload images as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: douyin-cards-${{ github.run_number }}
+          path: public/cards/*/images/
+          retention-days: 7
+
+      - name: Create release note
+        run: |
+          echo "## 📊 今日 AI 资讯已生成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "✅ 资讯收集完成" >> $GITHUB_STEP_SUMMARY
+          echo "✅ 图文卡片已生成" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "📱 请前往 Actions 下载图片并上传到抖音" >> $GITHUB_STEP_SUMMARY
